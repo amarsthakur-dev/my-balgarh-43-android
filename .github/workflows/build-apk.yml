@@ -12,10 +12,6 @@ jobs:
   build-and-release:
     runs-on: ubuntu-latest
 
-    defaults:
-      run:
-        working-directory: MyBalgarh43_GitHub_Ready_Fresh
-
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -28,9 +24,12 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: 9477386
 
       - name: Install Android SDK packages
-        run: sdkmanager "platforms;android-34" "build-tools;34.0.0" "platform-tools"
+        run: |
+          sdkmanager "platforms;android-34" "build-tools;34.0.0" "platform-tools"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -43,19 +42,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: MyBalgarh43-APK
-          path: MyBalgarh43_GitHub_Ready_Fresh/app/build/outputs/apk/debug/app-debug.apk
+          name: MyBalgarh43-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
-
-      - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: latest
-          name: My Balgarh 43 - Latest APK
-          body: |
-            Download MyBalgarh43.apk and install it on Android.
-            Debug build for testing.
-          prerelease: true
-          make_latest: false
-          files: MyBalgarh43_GitHub_Ready_Fresh/app/build/outputs/apk/debug/app-debug.apk

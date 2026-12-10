@@ -36,14 +36,14 @@ jobs:
           gradle-version: '8.7'
 
       - name: Build Debug APK
-        working-directory: MyBalgarh43_GitHub_Ready_Fresh
+        working-directory: MyBalgarh43_GitHub_Ready_Fresh/MyBalgarh43_GitHub_Ready_Fresh
         run: gradle --no-daemon clean assembleDebug
 
       - name: Upload APK as workflow artifact
         uses: actions/upload-artifact@v4
         with:
           name: MyBalgarh43-debug-apk
-          path: MyBalgarh43_GitHub_Ready_Fresh/app/build/outputs/apk/debug/app-debug.apk
+          path: MyBalgarh43_GitHub_Ready_Fresh/MyBalgarh43_GitHub_Ready_Fresh/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
 
@@ -57,5 +57,5 @@ jobs:
             This is a debug-signed APK, not a Play Store release.
           prerelease: true
           make_latest: false
-          files: MyBalgarh43_GitHub_Ready_Fresh/app/build/outputs/apk/debug/app-debug.apk
+          files: MyBalgarh43_GitHub_Ready_Fresh/MyBalgarh43_GitHub_Ready_Fresh/app/build/outputs/apk/debug/app-debug.apk
           fail_on_unmatched_files: true

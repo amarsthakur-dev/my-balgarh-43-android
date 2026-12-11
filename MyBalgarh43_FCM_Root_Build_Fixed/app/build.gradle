@@ -11,7 +11,7 @@ dependencies {
 
 android {
     namespace 'com.mybalgarh43.app'
-    compileSdk 34
+    compileSdk 35
 
     defaultConfig {
         applicationId 'com.mybalgarh43.app'

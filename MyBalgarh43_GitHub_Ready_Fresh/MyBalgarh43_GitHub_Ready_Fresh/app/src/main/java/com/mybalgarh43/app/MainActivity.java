@@ -60,6 +60,23 @@ public class MainActivity extends Activity {
                     getSharedPreferences("ward43_push", MODE_PRIVATE).edit().putString("fcm_token", token).apply());
         }
 
+        // Callback-based token request avoids the WebView reading SharedPreferences
+        // before Firebase's asynchronous token request has completed.
+        @JavascriptInterface
+        public void requestFcmToken(String callbackName) {
+            if (callbackName == null || !callbackName.matches("[A-Za-z_$][A-Za-z0-9_$]*")) return;
+            FirebaseMessaging.getInstance().getToken()
+                    .addOnSuccessListener(value -> {
+                        getSharedPreferences("ward43_push", MODE_PRIVATE).edit().putString("fcm_token", value).apply();
+                        String js = "window." + callbackName + "(" + JSONObject.quote(value) + ", null)";
+                        runOnUiThread(() -> { if (webView != null) webView.evaluateJavascript(js, null); });
+                    })
+                    .addOnFailureListener(error -> {
+                        String js = "window." + callbackName + "('', " + JSONObject.quote(error.getMessage() == null ? "FCM token request failed" : error.getMessage()) + ")";
+                        runOnUiThread(() -> { if (webView != null) webView.evaluateJavascript(js, null); });
+                    });
+        }
+
         @JavascriptInterface
         public void startGoogleLogin() {
             runOnUiThread(() -> {

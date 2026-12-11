@@ -1,6 +1,8 @@
 package com.mybalgarh43.app;
 
 import android.Manifest;
+import android.os.Build;
+import com.google.firebase.messaging.FirebaseMessaging;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
@@ -27,6 +29,7 @@ public class MainActivity extends Activity {
     private static final String HOST = "mybalgarh43.pages.dev";
     private static final int REQ_FILE = 101;
     private static final int REQ_LOCATION = 102;
+    private static final int REQ_NOTIFICATIONS = 103;
 
     private WebView webView;
     private ValueCallback<Uri[]> fileChooserCallback;
@@ -44,6 +47,19 @@ public class MainActivity extends Activity {
             + "</body></html>";
 
     public class AndroidBridge {
+        @JavascriptInterface
+        public String getFcmToken() {
+            return getSharedPreferences("ward43_push", MODE_PRIVATE).getString("fcm_token", "");
+        }
+
+        // Called by the website while the staff session is active. This also
+        // recovers the token if Firebase finished initializing after page load.
+        @JavascriptInterface
+        public void refreshFcmToken() {
+            FirebaseMessaging.getInstance().getToken().addOnSuccessListener(token ->
+                    getSharedPreferences("ward43_push", MODE_PRIVATE).edit().putString("fcm_token", token).apply());
+        }
+
         @JavascriptInterface
         public void startGoogleLogin() {
             runOnUiThread(() -> {
@@ -68,6 +84,11 @@ public class MainActivity extends Activity {
         getWindow().setNavigationBarColor(Color.BLACK);
 
         pendingNonce = getPreferences(MODE_PRIVATE).getString("pending_google_nonce", null);
+        createNotificationChannel();
+        requestNotificationPermissionIfNeeded();
+        FirebaseMessaging.getInstance().getToken().addOnSuccessListener(token ->
+                getSharedPreferences("ward43_push", MODE_PRIVATE).edit().putString("fcm_token", token).apply());
+
         webView = new WebView(this);
         setContentView(webView);
 
@@ -145,6 +166,33 @@ public class MainActivity extends Activity {
         webView.clearHistory();
         webView.loadUrl(HOME);
         handleAuthIntent(getIntent());
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // Refresh FCM token whenever the app returns to foreground. Token changes
+        // are also persisted by Ward43MessagingService.onNewToken().
+        try {
+            FirebaseMessaging.getInstance().getToken().addOnSuccessListener(token ->
+                    getSharedPreferences("ward43_push", MODE_PRIVATE).edit().putString("fcm_token", token).apply());
+        } catch (Exception ignored) { }
+    }
+
+    private void createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            android.app.NotificationChannel channel = new android.app.NotificationChannel(
+                    Ward43MessagingService.CHANNEL_ID, "Ward 43 Complaints", android.app.NotificationManager.IMPORTANCE_HIGH);
+            channel.setDescription("नई नागरिक शिकायतों की सूचना");
+            android.app.NotificationManager manager = getSystemService(android.app.NotificationManager.class);
+            manager.createNotificationChannel(channel);
+        }
+    }
+
+    private void requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFICATIONS);
+        }
     }
 
     private boolean routeUrl(Uri uri) {

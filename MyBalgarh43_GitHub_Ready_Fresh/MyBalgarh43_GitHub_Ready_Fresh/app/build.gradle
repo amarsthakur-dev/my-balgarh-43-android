@@ -1,5 +1,12 @@
 plugins {
     id 'com.android.application'
+    id 'com.google.gms.google-services'
+}
+
+dependencies {
+    implementation platform('com.google.firebase:firebase-bom:33.7.0')
+    implementation 'com.google.firebase:firebase-messaging'
+    implementation 'androidx.core:core:1.15.0'
 }
 
 android {
@@ -17,8 +24,6 @@ android {
     buildTypes {
         debug {
             debuggable true
-            applicationIdSuffix '.debug'
-            versionNameSuffix '-debug'
         }
         release {
             minifyEnabled false
@@ -32,9 +37,4 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
-}
-
-dependencies {
-    implementation 'androidx.core:core:1.13.1'
-    implementation 'com.google.firebase:firebase-messaging:24.1.0'
 }

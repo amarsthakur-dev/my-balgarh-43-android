@@ -1,11 +1,20 @@
 package com.mybalgarh43.app;
 
 import android.Manifest;
+import android.os.Build;
+import com.google.firebase.messaging.FirebaseMessaging;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.os.Environment;
+import androidx.core.content.FileProvider;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
 import android.net.Uri;
 import android.os.Bundle;
 import android.webkit.GeolocationPermissions;
@@ -27,9 +36,13 @@ public class MainActivity extends Activity {
     private static final String HOST = "mybalgarh43.pages.dev";
     private static final int REQ_FILE = 101;
     private static final int REQ_LOCATION = 102;
+    private static final int REQ_NOTIFICATIONS = 103;
+    private static final int REQ_CAMERA_CAPTURE = 104;
 
     private WebView webView;
     private ValueCallback<Uri[]> fileChooserCallback;
+    private Uri cameraOutputUri;
+    private File cameraOutputFile;
     private GeolocationPermissions.Callback geoCallback;
     private String geoOrigin;
     private String pendingNonce;
@@ -44,6 +57,11 @@ public class MainActivity extends Activity {
             + "</body></html>";
 
     public class AndroidBridge {
+        @JavascriptInterface
+        public String getFcmToken() {
+            return getSharedPreferences("ward43_push", MODE_PRIVATE).getString("fcm_token", "");
+        }
+
         @JavascriptInterface
         public void startGoogleLogin() {
             runOnUiThread(() -> {
@@ -68,6 +86,11 @@ public class MainActivity extends Activity {
         getWindow().setNavigationBarColor(Color.BLACK);
 
         pendingNonce = getPreferences(MODE_PRIVATE).getString("pending_google_nonce", null);
+        createNotificationChannel();
+        requestNotificationPermissionIfNeeded();
+        FirebaseMessaging.getInstance().getToken().addOnSuccessListener(token ->
+                getSharedPreferences("ward43_push", MODE_PRIVATE).edit().putString("fcm_token", token).apply());
+
         webView = new WebView(this);
         setContentView(webView);
 
@@ -115,14 +138,13 @@ public class MainActivity extends Activity {
             public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
                 if (fileChooserCallback != null) fileChooserCallback.onReceiveValue(null);
                 fileChooserCallback = callback;
+                // Camera-only policy: never invoke Android's generic file/gallery picker.
                 try {
-                    startActivityForResult(params.createIntent(), REQ_FILE);
-                    return true;
+                    launchNativeCamera();
                 } catch (Exception e) {
-                    fileChooserCallback = null;
-                    callback.onReceiveValue(null);
-                    return false;
+                    finishFileChooser(null);
                 }
+                return true;
             }
 
             @Override
@@ -145,6 +167,51 @@ public class MainActivity extends Activity {
         webView.clearHistory();
         webView.loadUrl(HOME);
         handleAuthIntent(getIntent());
+    }
+
+    private void launchNativeCamera() throws IOException {
+        Intent cameraIntent = new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE);
+        if (cameraIntent.resolveActivity(getPackageManager()) == null) {
+            finishFileChooser(null);
+            return;
+        }
+        File pictures = getExternalFilesDir(Environment.DIRECTORY_PICTURES);
+        if (pictures == null) pictures = getCacheDir();
+        cameraOutputFile = File.createTempFile("ward43_capture_", ".jpg", pictures);
+        cameraOutputUri = FileProvider.getUriForFile(
+                this, getPackageName() + ".fileprovider", cameraOutputFile);
+        cameraIntent.putExtra(android.provider.MediaStore.EXTRA_OUTPUT, cameraOutputUri);
+        cameraIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        startActivityForResult(cameraIntent, REQ_CAMERA_CAPTURE);
+    }
+
+    private void finishFileChooser(Uri[] result) {
+        if (fileChooserCallback != null) {
+            fileChooserCallback.onReceiveValue(result);
+            fileChooserCallback = null;
+        }
+        if (result == null && cameraOutputFile != null) {
+            // Keep no abandoned temporary capture after cancellation/failure.
+            cameraOutputFile.delete();
+            cameraOutputFile = null;
+            cameraOutputUri = null;
+        }
+    }
+
+    private void createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            android.app.NotificationChannel channel = new android.app.NotificationChannel(
+                    Ward43MessagingService.CHANNEL_ID, "Ward 43 Complaints", android.app.NotificationManager.IMPORTANCE_HIGH);
+            channel.setDescription("नई नागरिक शिकायतों की सूचना");
+            android.app.NotificationManager manager = getSystemService(android.app.NotificationManager.class);
+            manager.createNotificationChannel(channel);
+        }
+    }
+
+    private void requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFICATIONS);
+        }
     }
 
     private boolean routeUrl(Uri uri) {
@@ -192,9 +259,13 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == REQ_FILE && fileChooserCallback != null) {
-            fileChooserCallback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data));
-            fileChooserCallback = null;
+        if (requestCode == REQ_CAMERA_CAPTURE && fileChooserCallback != null) {
+            if (resultCode == RESULT_OK && cameraOutputFile != null && cameraOutputFile.exists()
+                    && cameraOutputFile.length() > 0 && cameraOutputUri != null) {
+                finishFileChooser(new Uri[]{cameraOutputUri});
+            } else {
+                finishFileChooser(null);
+            }
         }
     }
 

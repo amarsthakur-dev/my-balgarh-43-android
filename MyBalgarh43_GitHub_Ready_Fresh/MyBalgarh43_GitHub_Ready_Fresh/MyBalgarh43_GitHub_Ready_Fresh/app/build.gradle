@@ -33,9 +33,7 @@ android {
 }
 
 dependencies {
-    // AndroidX notification compatibility APIs used by Ward43MessagingService.
+    implementation platform('com.google.firebase:firebase-bom:33.7.0')
+    implementation 'com.google.firebase:firebase-messaging'
     implementation 'androidx.core:core:1.13.1'
-
-    // Firebase Cloud Messaging service and token APIs.
-    implementation 'com.google.firebase:firebase-messaging:24.1.0'
 }

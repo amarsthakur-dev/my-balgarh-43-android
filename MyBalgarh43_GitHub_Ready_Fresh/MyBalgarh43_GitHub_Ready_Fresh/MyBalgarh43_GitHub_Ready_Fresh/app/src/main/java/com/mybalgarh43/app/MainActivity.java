@@ -138,28 +138,13 @@ public class MainActivity extends Activity {
             public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
                 if (fileChooserCallback != null) fileChooserCallback.onReceiveValue(null);
                 fileChooserCallback = callback;
-                // Image uploads inside the app are camera-only: never show a gallery/file picker.
+                // Camera-only policy: never invoke Android's generic file/gallery picker.
                 try {
-                    String[] accepted = params.getAcceptTypes();
-                    boolean imageRequest = false;
-                    if (accepted != null) {
-                        for (String type : accepted) {
-                            if (type != null && (type.equals("*/*") || type.startsWith("image/"))) {
-                                imageRequest = true;
-                                break;
-                            }
-                        }
-                    }
-                    if (!imageRequest) {
-                        finishFileChooser(null);
-                        return true;
-                    }
                     launchNativeCamera();
-                    return true;
                 } catch (Exception e) {
                     finishFileChooser(null);
-                    return true;
                 }
+                return true;
             }
 
             @Override

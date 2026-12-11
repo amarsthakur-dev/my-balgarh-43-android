@@ -1,3 +1,4 @@
+```yaml
 name: Build and Publish My Balgarh 43 APK
 
 on:
@@ -11,6 +12,10 @@ permissions:
 jobs:
   build-and-release:
     runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: MyBalgarh43_FCM_Root_Build_Fixed
 
     steps:
       - name: Checkout source
@@ -35,7 +40,7 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Verify FCM source files are in the build project
+      - name: Verify FCM source files
         run: |
           test -f app/google-services.json
           grep -q "com.google.gms.google-services" build.gradle
@@ -45,14 +50,13 @@ jobs:
           grep -q "Ward43MessagingService" app/src/main/AndroidManifest.xml
 
       - name: Build Debug APK
-        working-directory: .
         run: gradle --no-daemon clean assembleDebug
 
       - name: Upload APK as workflow artifact
         uses: actions/upload-artifact@v4
         with:
           name: MyBalgarh43-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: MyBalgarh43_FCM_Root_Build_Fixed/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
 
@@ -66,5 +70,6 @@ jobs:
             This is a debug-signed APK, not a Play Store release.
           prerelease: true
           make_latest: false
-          files: app/build/outputs/apk/debug/app-debug.apk
+          files: MyBalgarh43_FCM_Root_Build_Fixed/app/build/outputs/apk/debug/app-debug.apk
           fail_on_unmatched_files: true
+```

@@ -30,6 +30,8 @@ import android.webkit.WebViewClient;
 import org.json.JSONObject;
 
 import java.util.UUID;
+import java.io.ByteArrayOutputStream;
+import android.util.Base64;
 
 public class MainActivity extends Activity {
     private static final String HOME = "https://mybalgarh43.pages.dev/";
@@ -48,6 +50,7 @@ public class MainActivity extends Activity {
     private String pendingNonce;
     private String pendingIdToken;
     private boolean homePageReady;
+    private String nativeCameraTarget;
 
     private final String offlineHtml = "<html><head><meta name='viewport' content='width=device-width,initial-scale=1'></head>"
             + "<body style='font-family:sans-serif;text-align:center;padding:40px 20px;color:#123b32'>"
@@ -60,6 +63,18 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String getFcmToken() {
             return getSharedPreferences("ward43_push", MODE_PRIVATE).getString("fcm_token", "");
+        }
+
+        @JavascriptInterface
+        public void captureCamera(String target) {
+            runOnUiThread(() -> {
+                nativeCameraTarget = (target == null || target.isEmpty()) ? "complaint" : target;
+                try {
+                    launchNativeCamera();
+                } catch (Exception e) {
+                    deliverNativeCameraError();
+                }
+            });
         }
 
         @JavascriptInterface
@@ -138,13 +153,15 @@ public class MainActivity extends Activity {
             public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
                 if (fileChooserCallback != null) fileChooserCallback.onReceiveValue(null);
                 fileChooserCallback = callback;
-                // Camera-only policy: never invoke Android's generic file/gallery picker.
+                // Allow the Android system picker so citizens can attach an existing image file.
                 try {
-                    launchNativeCamera();
+                    Intent intent = params.createIntent();
+                    startActivityForResult(intent, REQ_FILE);
+                    return true;
                 } catch (Exception e) {
                     finishFileChooser(null);
+                    return true;
                 }
-                return true;
             }
 
             @Override
@@ -172,7 +189,7 @@ public class MainActivity extends Activity {
     private void launchNativeCamera() throws IOException {
         Intent cameraIntent = new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE);
         if (cameraIntent.resolveActivity(getPackageManager()) == null) {
-            finishFileChooser(null);
+            if (fileChooserCallback != null) finishFileChooser(null); else deliverNativeCameraError();
             return;
         }
         File pictures = getExternalFilesDir(Environment.DIRECTORY_PICTURES);
@@ -196,6 +213,40 @@ public class MainActivity extends Activity {
             cameraOutputFile = null;
             cameraOutputUri = null;
         }
+    }
+
+    private void deliverNativeCameraPhoto() {
+        try {
+            Bitmap bitmap = BitmapFactory.decodeFile(cameraOutputFile.getAbsolutePath());
+            if (bitmap == null) throw new IOException("Could not decode camera image");
+            int maxSide = 1600;
+            int w = bitmap.getWidth(), h = bitmap.getHeight();
+            float scale = Math.min(1f, (float) maxSide / Math.max(w, h));
+            Bitmap resized = scale < 1f ? Bitmap.createScaledBitmap(bitmap, Math.round(w * scale), Math.round(h * scale), true) : bitmap;
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            resized.compress(Bitmap.CompressFormat.JPEG, 78, out);
+            if (resized != bitmap) resized.recycle();
+            bitmap.recycle();
+            String encoded = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
+            String target = nativeCameraTarget;
+            nativeCameraTarget = null;
+            if (webView != null) webView.post(() -> webView.evaluateJavascript(
+                    "window.onNativeCameraResult && window.onNativeCameraResult(" + JSONObject.quote(encoded) + "," + JSONObject.quote(target) + ",null);", null));
+        } catch (Exception e) {
+            deliverNativeCameraError();
+        } finally {
+            if (cameraOutputFile != null) cameraOutputFile.delete();
+            cameraOutputFile = null; cameraOutputUri = null;
+        }
+    }
+
+    private void deliverNativeCameraError() {
+        String target = nativeCameraTarget == null ? "complaint" : nativeCameraTarget;
+        nativeCameraTarget = null;
+        if (webView != null) webView.post(() -> webView.evaluateJavascript(
+                "window.onNativeCameraResult && window.onNativeCameraResult(''," + JSONObject.quote(target) + ",true);", null));
+        if (cameraOutputFile != null) cameraOutputFile.delete();
+        cameraOutputFile = null; cameraOutputUri = null;
     }
 
     private void createNotificationChannel() {
@@ -259,12 +310,14 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == REQ_CAMERA_CAPTURE && fileChooserCallback != null) {
-            if (resultCode == RESULT_OK && cameraOutputFile != null && cameraOutputFile.exists()
-                    && cameraOutputFile.length() > 0 && cameraOutputUri != null) {
-                finishFileChooser(new Uri[]{cameraOutputUri});
-            } else {
-                finishFileChooser(null);
+        if (requestCode == REQ_CAMERA_CAPTURE) {
+            boolean success = resultCode == RESULT_OK && cameraOutputFile != null && cameraOutputFile.exists()
+                    && cameraOutputFile.length() > 0;
+            if (fileChooserCallback != null) {
+                if (success && cameraOutputUri != null) finishFileChooser(new Uri[]{cameraOutputUri});
+                else finishFileChooser(null);
+            } else if (nativeCameraTarget != null) {
+                if (success) deliverNativeCameraPhoto(); else deliverNativeCameraError();
             }
         }
     }

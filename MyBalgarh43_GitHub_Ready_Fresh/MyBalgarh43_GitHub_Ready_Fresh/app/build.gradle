@@ -20,9 +20,10 @@ android {
             applicationIdSuffix '.debug'
             versionNameSuffix '-debug'
         }
-
         release {
             minifyEnabled false
+            // Release builds use Android's default debug signing only for local/test builds.
+            // Configure a private release keystore before publishing or distributing a production update.
             signingConfig signingConfigs.debug
         }
     }
@@ -34,7 +35,6 @@ android {
 }
 
 dependencies {
-    implementation platform('com.google.firebase:firebase-bom:33.7.0')
-    implementation 'com.google.firebase:firebase-messaging'
     implementation 'androidx.core:core:1.13.1'
+    implementation 'com.google.firebase:firebase-messaging:24.1.0'
 }

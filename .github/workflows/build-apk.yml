@@ -1,4 +1,4 @@
-```yaml
+
 name: Build and Publish My Balgarh 43 APK
 
 on:
@@ -72,4 +72,4 @@ jobs:
           make_latest: false
           files: MyBalgarh43_FCM_Root_Build_Fixed/app/build/outputs/apk/debug/app-debug.apk
           fail_on_unmatched_files: true
-```
+
